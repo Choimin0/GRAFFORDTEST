@@ -1214,6 +1214,10 @@
                   promotionStayPeriod: promoStayPeriod,
                   promotionPeriod: promoBookingPeriod,
                   promotionInPeriod: rateData.promotionInPeriod !== false,
+                  promotionExclusions:
+                    rateData.promotionExclusions ||
+                    (promoMeta && promoMeta.promotionExclusions) ||
+                    [],
                   weekendChargeEnabled: !!(
                     enabled && enabled.weekendCharge !== false
                   ),
@@ -3128,6 +3132,10 @@
                   promotionStayPeriod: promoStayPeriod,
                   promotionPeriod: promoBookingPeriod,
                   promotionInPeriod: rateData.promotionInPeriod !== false,
+                  promotionExclusions:
+                    rateData.promotionExclusions ||
+                    (promoMeta && promoMeta.promotionExclusions) ||
+                    [],
                   weekendChargeEnabled: !!(
                     enabled && enabled.weekendCharge !== false
                   ),

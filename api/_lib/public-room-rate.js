@@ -1,7 +1,9 @@
 import {
+  ensurePromotionExclusionTable,
   formatPromotionDateFromDb,
   getTodayYmdKst,
   isPromotionInPeriod,
+  listPromotionExclusions,
 } from "./promotion-period.js";
 
 const TABLE_NAME = '"room-rate"';
@@ -100,6 +102,7 @@ async function ensureRoomRateSchema(pool) {
     `ALTER TABLE ${TABLE_NAME}
      ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
   );
+  await ensurePromotionExclusionTable(pool);
   await pool.query(
     `ALTER TABLE ${TABLE_NAME}
      ADD COLUMN IF NOT EXISTS seasonal_priority INTEGER`,
@@ -324,6 +327,7 @@ export async function handlePublicRoomRate(req, res, pool) {
       chargeEnabled.weekendCharge !== false,
       charges.weekendCharge,
     );
+    var promotionExclusions = await listPromotionExclusions(pool);
     json(res, 200, {
       ok: true,
       rates: rates,
@@ -337,6 +341,7 @@ export async function handlePublicRoomRate(req, res, pool) {
       promotionInPeriod: promotionInPeriod,
       promotionPercent: promotionPercent,
       promotionTitle: promotionTitle,
+      promotionExclusions: promotionExclusions,
       seasonalRates: seasonalRates,
     });
   } catch (e) {

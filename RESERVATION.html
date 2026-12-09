@@ -1054,6 +1054,7 @@
             var promotionStayPeriodStart = "";
             var promotionStayPeriodEnd = "";
             var promotionTitle = "";
+            var promotionExclusions = [];
             var promotionPercentRaw = 0;
             var consecutiveSaleEnabled = false;
             var consecutiveCardEl = scope.querySelector(
@@ -1479,11 +1480,15 @@
               promotionStayPeriodStart = "";
               promotionStayPeriodEnd = "";
               promotionTitle = "";
+              promotionExclusions = [];
               if (promoMeta && typeof promoMeta === "object") {
                 promotionTitle = String(promoMeta.promotionTitle || "")
                   .replace(/\s+/g, " ")
                   .trim()
                   .slice(0, 80);
+                promotionExclusions = Array.isArray(promoMeta.promotionExclusions)
+                  ? promoMeta.promotionExclusions
+                  : [];
                 var bookingPeriod =
                   promoMeta.promotionBookingPeriod || promoMeta.promotionPeriod;
                 if (bookingPeriod) {
@@ -1597,6 +1602,7 @@
                     endDate: promotionPeriodEnd,
                   },
                   promotionInPeriod: promotionInPeriod,
+                  promotionExclusions: promotionExclusions,
                   weekendChargeEnabled: !!(
                     chargeEnabled && chargeEnabled.weekendCharge !== false
                   ),
@@ -1730,6 +1736,7 @@
                           .replace(/\s+/g, " ")
                           .trim()
                           .slice(0, 80),
+                        promotionExclusions: result.data.promotionExclusions || [],
                       }),
                     );
                     if (result.data.seasonalRates) {
@@ -1765,6 +1772,7 @@
                         .replace(/\s+/g, " ")
                         .trim()
                         .slice(0, 80),
+                      promotionExclusions: result.data.promotionExclusions || [],
                     },
                     result.data.weekendBaseRates,
                     result.data.seasonalRates,
@@ -1977,8 +1985,11 @@
                     promotionStayPeriodStart,
                     promotionStayPeriodEnd,
                   );
-                  promoPillEl.textContent =
-                    pillPeriodText || (isEnScope ? "Applied" : "적용 중");
+                  promoPillEl.textContent = promoActiveNow
+                    ? isEnScope
+                      ? "Applied"
+                      : "적용 중"
+                    : pillPeriodText || (isEnScope ? "Applied" : "적용 중");
                 }
               }
               if (!promotionEnabled) {

@@ -2520,6 +2520,7 @@
         var blockAvailabilityKey = "";
         var roomRateRows = [];
         var roomChargeRows = [];
+        var promotionExclusionRows = [];
         var CHARGE_LABELS = {
           "weekend-charge": {
             eyebrow: "WEEKEND",
@@ -5990,6 +5991,7 @@
                   promotionPeriod:
                     data.promotionBookingPeriod || data.promotionPeriod || null,
                   promotionInPeriod: data.promotionInPeriod !== false,
+                  promotionExclusions: data.promotionExclusions || [],
                   weekendChargeEnabled: !!(
                     data.chargeEnabled &&
                     data.chargeEnabled.weekendCharge !== false
@@ -9900,6 +9902,32 @@
                       return;
                     }
                   }
+                  var exclusionStartInput = tbody.querySelector(
+                    ".admin-promo-exclusion-start-date[data-room-name='promotion']",
+                  );
+                  var exclusionEndInput = tbody.querySelector(
+                    ".admin-promo-exclusion-end-date[data-room-name='promotion']",
+                  );
+                  var exclusionStartVal = exclusionStartInput
+                    ? String(exclusionStartInput.value || "").slice(0, 10)
+                    : "";
+                  var exclusionEndVal = exclusionEndInput
+                    ? String(exclusionEndInput.value || "").slice(0, 10)
+                    : "";
+                  if (exclusionStartVal || exclusionEndVal) {
+                    if (!exclusionStartVal || !exclusionEndVal) {
+                      showMessage(
+                        "프로모션 예외 기간의 시작일과 종료일을 모두 입력해 주세요.",
+                      );
+                      return;
+                    }
+                    if (exclusionStartVal > exclusionEndVal) {
+                      showMessage(
+                        "프로모션 예외 기간 종료일은 시작일 이후여야 합니다.",
+                      );
+                      return;
+                    }
+                  }
                   var titleInput = tbody.querySelector(
                     ".admin-promo-title-input[data-room-name='promotion']",
                   );
@@ -9917,6 +9945,8 @@
                     bookingEndDate: bookingEndVal,
                     stayStartDate: stayStartVal,
                     stayEndDate: stayEndVal,
+                    exclusionStartDate: exclusionStartVal,
+                    exclusionEndDate: exclusionEndVal,
                     title: titleVal,
                   };
                 }
@@ -10128,6 +10158,14 @@
                 : "",
             promotionTitle:
               promoDates && promoDates.title ? promoDates.title : "",
+            promotionExclusionStartDate:
+              promoDates && promoDates.exclusionStartDate
+                ? promoDates.exclusionStartDate
+                : "",
+            promotionExclusionEndDate:
+              promoDates && promoDates.exclusionEndDate
+                ? promoDates.exclusionEndDate
+                : "",
           };
           setPolicyConfirmTitle("변경 사항을 저장하시겠습니까?");
           setPolicyConfirmSaveLabel("저장");
@@ -10285,6 +10323,8 @@
                     nextRate.promotionStayEndDate,
                     nextRate.weekendBaseRate,
                     nextRate.promotionTitle,
+                    nextRate.promotionExclusionStartDate,
+                    nextRate.promotionExclusionEndDate,
                   )
                 : nextRoomStatus
                   ? saveRoomStatusManageRow(
@@ -10307,6 +10347,51 @@
                 policyConfirmSaveBtn.disabled = false;
               }
             });
+        }
+
+        function formatExclusionPeriodLabel(startDate, endDate) {
+          function dot(ymd) {
+            var p = String(ymd || "").split("-");
+            if (p.length !== 3) {
+              return ymd || "";
+            }
+            return p[0] + "." + Number(p[1]) + "." + Number(p[2]);
+          }
+          if (startDate && startDate === endDate) {
+            return dot(startDate);
+          }
+          return dot(startDate) + " - " + dot(endDate);
+        }
+
+        function renderPromotionExclusionListHtml() {
+          var rows = promotionExclusionRows || [];
+          if (!rows.length) {
+            return (
+              "<div class='admin-promo-exclusion-list'>" +
+              "<div class='admin-promo-exclusion-empty'>등록된 예외 기간이 없습니다.</div>" +
+              "</div>"
+            );
+          }
+          return (
+            "<div class='admin-promo-exclusion-list'>" +
+            rows
+              .map(function (row) {
+                return (
+                  "<div class='admin-promo-exclusion-row'>" +
+                  "<span>" +
+                  escapeHtml(
+                    formatExclusionPeriodLabel(row.startDate, row.endDate),
+                  ) +
+                  "</span>" +
+                  "<button type='button' class='admin-promo-exclusion-delete-btn' data-promo-exclusion-delete='" +
+                  escapeHtml(String(row.id || "")) +
+                  "'>삭제</button>" +
+                  "</div>"
+                );
+              })
+              .join("") +
+            "</div>"
+          );
         }
 
         function renderRoomRateTable() {
@@ -10428,6 +10513,14 @@
                   "' /></label>" +
                   "</div>" +
                   "<p class='admin-room-policy-period-note'>투숙일이 포함되어야 하는 기간입니다. 비우면 제한 없습니다.</p>" +
+                  "</fieldset>" +
+                  "<fieldset class='admin-room-block-fieldset admin-room-policy-period'>" +
+                  "<legend>예외 기간</legend>" +
+                  "<div class='admin-room-block-date-grid'>" +
+                  "<label><span>시작일</span><input class='admin-promo-exclusion-start-date' data-room-name='promotion' type='date' value='' /></label>" +
+                  "<label><span>종료일</span><input class='admin-promo-exclusion-end-date' data-room-name='promotion' type='date' value='' /></label>" +
+                  "</div>" +
+                  "<p class='admin-room-policy-period-note'>이 기간의 투숙일에는 프로모션 할인을 적용하지 않습니다. 시작일과 종료일이 같으면 그날 1박만 제외됩니다. 비우고 저장하면 예외 기간은 추가되지 않습니다.</p>" +
                   "</fieldset>";
               }
               var card = document.createElement("article");
@@ -10477,10 +10570,22 @@
                 "<p>" +
                 escapeHtml(meta.desc) +
                 "</p>" +
+                (row.roomName === "promotion"
+                  ? renderPromotionExclusionListHtml()
+                  : "") +
                 "</div>";
               roomChargeBody.appendChild(card);
             });
             attachRateSaveBtns(roomChargeBody);
+            roomChargeBody
+              .querySelectorAll("[data-promo-exclusion-delete]")
+              .forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                  deletePromotionExclusion(
+                    btn.getAttribute("data-promo-exclusion-delete") || "",
+                  );
+                });
+              });
             roomChargeBody
               .querySelectorAll(".admin-policy-toggle")
               .forEach(function (btn) {
@@ -10568,6 +10673,15 @@
           });
         }
 
+        function applyRoomRateList(data) {
+          splitRateRows((data && data.rows) || []);
+          promotionExclusionRows =
+            data && Array.isArray(data.promotionExclusions)
+              ? data.promotionExclusions
+              : [];
+          renderRoomRateTable();
+        }
+
         function loadRoomRateRows() {
           var auth = getAuthPayload();
           return adminPost("room-rate", {
@@ -10584,8 +10698,7 @@
               if (!result.ok || !result.data.ok) {
                 throw new Error(result.data.error || "객실 요금 조회 실패");
               }
-              splitRateRows(result.data.rows || []);
-              renderRoomRateTable();
+              applyRoomRateList(result.data);
               if (
                 window.GraffordAdminSeasonalRate &&
                 typeof window.GraffordAdminSeasonalRate.setSeasonalRates ===
@@ -11125,6 +11238,8 @@
           promotionStayEndDate,
           weekendBaseRate,
           promotionTitle,
+          promotionExclusionStartDate,
+          promotionExclusionEndDate,
         ) {
           var auth = getAuthPayload();
           var payload = {
@@ -11146,6 +11261,9 @@
             payload.promotionStayStartDate = promotionStayStartDate || "";
             payload.promotionStayEndDate = promotionStayEndDate || "";
             payload.promotionTitle = promotionTitle || "";
+            payload.promotionExclusionStartDate =
+              promotionExclusionStartDate || "";
+            payload.promotionExclusionEndDate = promotionExclusionEndDate || "";
           }
           return adminPost("room-rate", payload)
             .then(function (r) {
@@ -11157,9 +11275,38 @@
               if (!result.ok || !result.data.ok) {
                 throw new Error(result.data.error || "저장 실패");
               }
-              splitRateRows(result.data.rows || []);
-              renderRoomRateTable();
+              applyRoomRateList(result.data);
               showMessage("저장되었습니다.");
+            });
+        }
+
+        function deletePromotionExclusion(id) {
+          var exclusionId = Number(id);
+          if (!Number.isFinite(exclusionId) || exclusionId <= 0) {
+            showMessage("삭제할 예외 기간을 찾을 수 없습니다.");
+            return Promise.resolve();
+          }
+          var auth = getAuthPayload();
+          return adminPost("room-rate", {
+            action: "promotion-exclusion-delete",
+            id: exclusionId,
+            adminId: auth.adminId,
+            adminPw: auth.adminPw,
+          })
+            .then(function (r) {
+              return r.json().then(function (data) {
+                return { ok: r.ok, data: data || {} };
+              });
+            })
+            .then(function (result) {
+              if (!result.ok || !result.data.ok) {
+                throw new Error(result.data.error || "삭제 실패");
+              }
+              applyRoomRateList(result.data);
+              showMessage("예외 기간을 삭제했습니다.");
+            })
+            .catch(function (err) {
+              showMessage((err && err.message) || "삭제 실패");
             });
         }
 
@@ -11180,8 +11327,7 @@
               if (!result.ok || !result.data.ok) {
                 throw new Error(result.data.error || "저장 실패");
               }
-              splitRateRows(result.data.rows || []);
-              renderRoomRateTable();
+              applyRoomRateList(result.data);
               showMessage("저장되었습니다.");
             });
         }
@@ -11204,8 +11350,7 @@
               if (!result.ok || !result.data.ok) {
                 throw new Error(result.data.error || "저장 실패");
               }
-              splitRateRows(result.data.rows || []);
-              renderRoomRateTable();
+              applyRoomRateList(result.data);
               showMessage("저장되었습니다.");
             });
         }

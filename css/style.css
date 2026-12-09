@@ -14693,6 +14693,43 @@ main.content-section.confirm-page.admin-page {
   letter-spacing: 0.04em;
   line-height: 1.6;
 }
+.admin-promo-exclusion-list {
+  grid-column: 1 / -1;
+  display: grid;
+}
+.admin-promo-exclusion-empty {
+  padding-top: var(--space-8);
+  color: var(--stone-400);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+}
+.admin-promo-exclusion-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  padding: var(--space-12) 0;
+  border-bottom: 1px solid var(--stone-200);
+  color: var(--stone-800);
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+}
+.admin-promo-exclusion-delete-btn {
+  border: 1px solid var(--stone-200);
+  background: var(--stone-50);
+  color: var(--stone-800);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  padding: 0.4rem 0.75rem;
+  cursor: pointer;
+}
+.admin-promo-exclusion-delete-btn:hover,
+.admin-promo-exclusion-delete-btn:focus-visible {
+  border-color: var(--gold-500);
+  color: var(--gold-500);
+  outline: none;
+}
 .admin-room-policy-card__body .admin-room-policy-period legend {
   color: var(--stone-400);
   font-size: 0.68rem;

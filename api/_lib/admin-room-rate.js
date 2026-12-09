@@ -1,8 +1,10 @@
 import { json } from "./admin-common.js";
 import {
+  ensurePromotionExclusionTable,
   formatPromotionDateFromDb,
   getTodayYmdKst,
   isPromotionInPeriod,
+  listPromotionExclusions,
   normalizePromotionDate,
   normalizePromotionTitle,
 } from "./promotion-period.js";
@@ -82,6 +84,7 @@ async function ensureRoomRateSchema(pool) {
     `ALTER TABLE ${TABLE_NAME}
      ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
   );
+  await ensurePromotionExclusionTable(pool);
   await pool.query(
     `ALTER TABLE ${TABLE_NAME}
      ADD COLUMN IF NOT EXISTS seasonal_priority INTEGER`,
@@ -754,6 +757,8 @@ export async function handleAdminRoomRate(res, pool, body) {
     var promoStayStart = null;
     var promoStayEnd = null;
     var promoTitle = null;
+    var exclusionStart = null;
+    var exclusionEnd = null;
     if (roomName === "promotion") {
       var bookingDates = validatePromotionDatePair(
         normalizePromotionDate(body.promotionStartDate),
@@ -783,6 +788,17 @@ export async function handleAdminRoomRate(res, pool, body) {
         return;
       }
       promoTitle = titleResult.title || null;
+      var exclusionDates = validatePromotionDatePair(
+        normalizePromotionDate(body.promotionExclusionStartDate),
+        normalizePromotionDate(body.promotionExclusionEndDate),
+        "프로모션 예외 기간",
+      );
+      if (!exclusionDates.ok) {
+        json(res, 400, { ok: false, error: exclusionDates.error });
+        return;
+      }
+      exclusionStart = exclusionDates.start;
+      exclusionEnd = exclusionDates.end;
     }
     try {
       if (roomName === "promotion") {
@@ -806,6 +822,17 @@ export async function handleAdminRoomRate(res, pool, body) {
             promoTitle,
           ],
         );
+        if (exclusionStart && exclusionEnd) {
+          await pool.query(
+            `INSERT INTO "promotion-exclusion" (start_date, end_date)
+             SELECT $1::date, $2::date
+             WHERE NOT EXISTS (
+               SELECT 1 FROM "promotion-exclusion"
+               WHERE start_date = $1::date AND end_date = $2::date
+             )`,
+            [exclusionStart, exclusionEnd],
+          );
+        }
       } else {
         await saveRoomRateRow(
           pool,
@@ -821,6 +848,25 @@ export async function handleAdminRoomRate(res, pool, body) {
       json(res, 500, {
         ok: false,
         error: String((e && e.message) || e || "save failed"),
+      });
+      return;
+    }
+  }
+
+  if (action === "promotion-exclusion-delete") {
+    var exclusionId = Number(body.id);
+    if (!Number.isFinite(exclusionId) || exclusionId <= 0) {
+      json(res, 400, { ok: false, error: "삭제할 예외 기간을 찾을 수 없습니다." });
+      return;
+    }
+    try {
+      await pool.query(`DELETE FROM "promotion-exclusion" WHERE id = $1`, [
+        exclusionId,
+      ]);
+    } catch (e) {
+      json(res, 500, {
+        ok: false,
+        error: String((e && e.message) || e || "exclusion delete failed"),
       });
       return;
     }
@@ -878,7 +924,13 @@ export async function handleAdminRoomRate(res, pool, body) {
       return out;
     });
     var seasonalRates = await listSeasonalRates(pool);
-    json(res, 200, { ok: true, rows: rows, seasonalRates: seasonalRates });
+    var promotionExclusions = await listPromotionExclusions(pool);
+    json(res, 200, {
+      ok: true,
+      rows: rows,
+      seasonalRates: seasonalRates,
+      promotionExclusions: promotionExclusions,
+    });
   } catch (e) {
     json(res, 500, {
       ok: false,

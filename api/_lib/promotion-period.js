@@ -130,3 +130,32 @@ export function isStayInPromotionPeriod(checkInYmd, checkOutYmd, startDate, endD
   }
   return ci <= end && lastNight >= start;
 }
+
+const EXCLUSION_TABLE = '"promotion-exclusion"';
+
+export async function ensurePromotionExclusionTable(pool) {
+  await pool.query(
+    `CREATE TABLE IF NOT EXISTS ${EXCLUSION_TABLE} (
+      id BIGSERIAL PRIMARY KEY,
+      start_date DATE NOT NULL,
+      end_date DATE NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CONSTRAINT promotion_exclusion_range CHECK (end_date >= start_date)
+    )`,
+  );
+}
+
+export async function listPromotionExclusions(pool) {
+  var sel = await pool.query(
+    `SELECT id, start_date, end_date
+     FROM ${EXCLUSION_TABLE}
+     ORDER BY start_date ASC, end_date ASC, id ASC`,
+  );
+  return (sel.rows || []).map(function (row) {
+    return {
+      id: Number(row.id),
+      startDate: formatPromotionDateFromDb(row.start_date),
+      endDate: formatPromotionDateFromDb(row.end_date),
+    };
+  });
+}

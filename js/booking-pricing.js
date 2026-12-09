@@ -28,6 +28,7 @@
   var PROMOTION_PERIOD_END = "";
   var PROMOTION_STAY_PERIOD_START = "";
   var PROMOTION_STAY_PERIOD_END = "";
+  var PROMOTION_EXCLUSIONS = [];
   var PROMOTION_LEGACY_IN_PERIOD = true;
   /** 기간별 요금 옵션 (겹치면 목록 우선순위, 동순위·미설정 시 최근 수정 우선) */
   var SEASONAL_RATES = [];
@@ -109,6 +110,7 @@
       PROMOTION_STAY_PERIOD_START = "";
       PROMOTION_STAY_PERIOD_END = "";
     }
+    PROMOTION_EXCLUSIONS = normalizePromotionExclusions(opts.promotionExclusions);
     PROMOTION_LEGACY_IN_PERIOD = opts.promotionInPeriod !== false;
     // 외부 코드에서 읽는 공개 상수도 동기화
     if (root && root.GraffordBookingPricing) {
@@ -258,6 +260,72 @@
     );
   }
 
+  function normalizePromotionExclusions(list) {
+    if (!Array.isArray(list)) {
+      return [];
+    }
+    return list
+      .map(function (row) {
+        return {
+          id: Number(row && row.id) || 0,
+          startDate: normalizePromotionYmd(
+            row && (row.startDate || row.start_date),
+          ),
+          endDate: normalizePromotionYmd(row && (row.endDate || row.end_date)),
+        };
+      })
+      .filter(function (row) {
+        return row.startDate && row.endDate && row.startDate <= row.endDate;
+      });
+  }
+
+  function isYmdInsideRange(ymd, startDate, endDate) {
+    if (!startDate && !endDate) {
+      return true;
+    }
+    if (!startDate || !endDate) {
+      return false;
+    }
+    return ymd >= startDate && ymd <= endDate;
+  }
+
+  function isPromotionBookingOpen() {
+    var hasPartialBooking = !!(
+      (PROMOTION_PERIOD_START && !PROMOTION_PERIOD_END) ||
+      (!PROMOTION_PERIOD_START && PROMOTION_PERIOD_END)
+    );
+    if (hasPartialBooking) {
+      return false;
+    }
+    return PROMOTION_LEGACY_IN_PERIOD !== false;
+  }
+
+  /** 해당 투숙일(체크인일)에 프로모션 할인율을 적용하면 true. */
+  function isNightEligibleForPromotion(ymd) {
+    if (!PROMOTION_ENABLED || PROMOTION_PERCENT <= 0) {
+      return false;
+    }
+    if (!isPromotionBookingOpen()) {
+      return false;
+    }
+    if (
+      !isYmdInsideRange(
+        ymd,
+        PROMOTION_STAY_PERIOD_START,
+        PROMOTION_STAY_PERIOD_END,
+      )
+    ) {
+      return false;
+    }
+    for (var i = 0; i < PROMOTION_EXCLUSIONS.length; i += 1) {
+      var row = PROMOTION_EXCLUSIONS[i];
+      if (row.startDate <= ymd && ymd <= row.endDate) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /** 투숙 박(check-in ~ check-out 전날)이 프로모션 기간과 겹치면 true. 기간 미설정 시 true. */
   function isStayInPromotionPeriod(checkInStr, checkOutStr, startDate, endDate) {
     var start = normalizePromotionYmd(startDate);
@@ -283,42 +351,13 @@
   }
 
   function isPromotionActiveForStay(checkInStr, checkOutStr) {
-    if (!PROMOTION_ENABLED || PROMOTION_PERCENT <= 0) {
-      return false;
-    }
-    var hasBooking = !!(PROMOTION_PERIOD_START || PROMOTION_PERIOD_END);
-    var hasStay = !!(
-      PROMOTION_STAY_PERIOD_START || PROMOTION_STAY_PERIOD_END
-    );
-
-    if (hasBooking && hasStay) {
-      if (!PROMOTION_LEGACY_IN_PERIOD) {
-        return false;
+    var nights = eachNightDate(checkInStr, checkOutStr);
+    for (var i = 0; i < nights.length; i += 1) {
+      if (isNightEligibleForPromotion(ymdFromDate(nights[i]))) {
+        return true;
       }
-      return isStayInPromotionPeriod(
-        checkInStr,
-        checkOutStr,
-        PROMOTION_STAY_PERIOD_START,
-        PROMOTION_STAY_PERIOD_END,
-      );
     }
-    if (hasBooking && !hasStay) {
-      return isStayInPromotionPeriod(
-        checkInStr,
-        checkOutStr,
-        PROMOTION_PERIOD_START,
-        PROMOTION_PERIOD_END,
-      );
-    }
-    if (!hasBooking && hasStay) {
-      return isStayInPromotionPeriod(
-        checkInStr,
-        checkOutStr,
-        PROMOTION_STAY_PERIOD_START,
-        PROMOTION_STAY_PERIOD_END,
-      );
-    }
-    return true;
+    return false;
   }
 
   /** 체크인 날짜부터 체크아웃 전날까지 각 박의 Date 목록 */
@@ -429,15 +468,22 @@
     var weekdaySubtotal = 0;
     var weekendSubtotal = 0;
     var weekendSurcharge = 0;
+    var promotionRoomSubtotal = 0;
     nightsArr.forEach(function (d) {
       var effective = getEffectiveRatesForNight(room, d);
+      var nightRate;
       if (isWeekendNight(d)) {
         weekendNights += 1;
         weekendSubtotal += effective.weekend;
         weekendSurcharge += effective.weekend - effective.weekday;
+        nightRate = effective.weekend;
       } else {
         weekdayNights += 1;
         weekdaySubtotal += effective.weekday;
+        nightRate = effective.weekday;
+      }
+      if (isNightEligibleForPromotion(ymdFromDate(d))) {
+        promotionRoomSubtotal += nightRate;
       }
     });
     var baseTotal = weekdaySubtotal + weekendSubtotal;
@@ -455,12 +501,10 @@
       CONSECUTIVE_SALE_ENABLED && nights >= 2
         ? (nights - 1) * CONSECUTIVE_SALE_PER_NIGHT
         : 0;
-    // 프로모션: 객실 박요금 합(주중·주말) 기준 % — 투숙일이 프로모션 기간과 겹칠 때만
-    var effectivePromoPercent = isPromotionActiveForStay(checkInStr, checkOutStr)
-      ? PROMOTION_PERCENT
-      : 0;
+    // 프로모션: 투숙 기간에 들고 예외 기간이 아닌 박의 객실료만 % 할인
+    var effectivePromoPercent = promotionRoomSubtotal > 0 ? PROMOTION_PERCENT : 0;
     var promotionDiscount = Math.floor(
-      (baseTotal * effectivePromoPercent) / 100,
+      (promotionRoomSubtotal * effectivePromoPercent) / 100,
     );
     var discountedGrandTotal = Math.max(0, grandTotal - consecutiveSale - promotionDiscount);
 

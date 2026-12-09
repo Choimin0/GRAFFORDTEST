@@ -936,6 +936,10 @@
                   : promoMeta && promoMeta.promotionInPeriod === false
                     ? false
                     : true,
+              promotionExclusions:
+                (ratePayload && ratePayload.promotionExclusions) ||
+                (promoMeta && promoMeta.promotionExclusions) ||
+                [],
               weekendChargeEnabled: !!(
                 enabled && enabled.weekendCharge !== false
               ),
@@ -1196,6 +1200,7 @@
                           endDate: "",
                         },
                       promotionInPeriod: rateData.promotionInPeriod !== false,
+                      promotionExclusions: rateData.promotionExclusions || [],
                     }),
                   );
                 } catch (_es) {}
