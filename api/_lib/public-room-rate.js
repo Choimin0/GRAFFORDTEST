@@ -79,7 +79,8 @@ async function ensureRoomRateSchema(pool) {
      ADD COLUMN IF NOT EXISTS promotion_start_date DATE,
      ADD COLUMN IF NOT EXISTS promotion_end_date DATE,
      ADD COLUMN IF NOT EXISTS promotion_stay_start_date DATE,
-     ADD COLUMN IF NOT EXISTS promotion_stay_end_date DATE`,
+     ADD COLUMN IF NOT EXISTS promotion_stay_end_date DATE,
+     ADD COLUMN IF NOT EXISTS promotion_title VARCHAR(80)`,
   );
   await pool.query(
     `ALTER TABLE ${TABLE_NAME}
@@ -234,7 +235,8 @@ export async function handlePublicRoomRate(req, res, pool) {
     var sel = await pool.query(
       `SELECT room_name, weekday_base_rate, weekend_base_rate, is_enabled,
               promotion_start_date, promotion_end_date,
-              promotion_stay_start_date, promotion_stay_end_date
+              promotion_stay_start_date, promotion_stay_end_date,
+              promotion_title
        FROM ${TABLE_NAME}
        WHERE ${BASE_ROW_FILTER}
        ORDER BY room_name ASC`,
@@ -257,6 +259,7 @@ export async function handlePublicRoomRate(req, res, pool) {
     var promotionStayPeriod = { startDate: "", endDate: "" };
     var promotionInPeriod = true;
     var promotionPercent = 0;
+    var promotionTitle = "";
     var chargeKeyMap = {
       "weekend-charge": "weekendCharge",
       "consecutive-sale": "consecutiveSale",
@@ -287,6 +290,10 @@ export async function handlePublicRoomRate(req, res, pool) {
             endDate: bookingEnd,
           };
           promotionStayPeriod = { startDate: stayStart, endDate: stayEnd };
+          promotionTitle = String(row.promotion_title || "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 80);
           promotionInPeriod = isPromotionInPeriod(
             todayYmd,
             bookingStart,
@@ -329,6 +336,7 @@ export async function handlePublicRoomRate(req, res, pool) {
       promotionPeriod: promotionBookingPeriod,
       promotionInPeriod: promotionInPeriod,
       promotionPercent: promotionPercent,
+      promotionTitle: promotionTitle,
       seasonalRates: seasonalRates,
     });
   } catch (e) {

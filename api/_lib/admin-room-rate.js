@@ -4,6 +4,7 @@ import {
   getTodayYmdKst,
   isPromotionInPeriod,
   normalizePromotionDate,
+  normalizePromotionTitle,
 } from "./promotion-period.js";
 
 const TABLE_NAME = '"room-rate"';
@@ -60,7 +61,8 @@ async function ensureRoomRateSchema(pool) {
      ADD COLUMN IF NOT EXISTS promotion_start_date DATE,
      ADD COLUMN IF NOT EXISTS promotion_end_date DATE,
      ADD COLUMN IF NOT EXISTS promotion_stay_start_date DATE,
-     ADD COLUMN IF NOT EXISTS promotion_stay_end_date DATE`,
+     ADD COLUMN IF NOT EXISTS promotion_stay_end_date DATE,
+     ADD COLUMN IF NOT EXISTS promotion_title VARCHAR(80)`,
   );
   await pool.query(
     `ALTER TABLE ${TABLE_NAME}
@@ -227,6 +229,7 @@ function mapRoomRateRow(row, surchargeEnabled, surchargeAmount) {
     out.promotionEndDate = promoFields.promotionEndDate;
     out.promotionStayStartDate = promoFields.promotionStayStartDate;
     out.promotionStayEndDate = promoFields.promotionStayEndDate;
+    out.promotionTitle = promoFields.promotionTitle;
   }
   return out;
 }
@@ -567,6 +570,7 @@ async function saveRoomRateRow(pool, roomName, weekdayBaseRate, weekendBaseRate)
 }
 
 function mapPromotionRowFields(row) {
+  var title = normalizePromotionTitle(row.promotion_title);
   return {
     promotionStartDate: formatPromotionDateFromDb(row.promotion_start_date),
     promotionEndDate: formatPromotionDateFromDb(row.promotion_end_date),
@@ -574,6 +578,7 @@ function mapPromotionRowFields(row) {
       row.promotion_stay_start_date,
     ),
     promotionStayEndDate: formatPromotionDateFromDb(row.promotion_stay_end_date),
+    promotionTitle: title.ok ? title.title : "",
   };
 }
 
@@ -748,6 +753,7 @@ export async function handleAdminRoomRate(res, pool, body) {
     var promoEnd = null;
     var promoStayStart = null;
     var promoStayEnd = null;
+    var promoTitle = null;
     if (roomName === "promotion") {
       var bookingDates = validatePromotionDatePair(
         normalizePromotionDate(body.promotionStartDate),
@@ -771,6 +777,12 @@ export async function handleAdminRoomRate(res, pool, body) {
       promoEnd = bookingDates.end;
       promoStayStart = stayDates.start;
       promoStayEnd = stayDates.end;
+      var titleResult = normalizePromotionTitle(body.promotionTitle);
+      if (!titleResult.ok) {
+        json(res, 400, { ok: false, error: titleResult.error });
+        return;
+      }
+      promoTitle = titleResult.title || null;
     }
     try {
       if (roomName === "promotion") {
@@ -781,6 +793,7 @@ export async function handleAdminRoomRate(res, pool, body) {
                promotion_end_date = $4::date,
                promotion_stay_start_date = $5::date,
                promotion_stay_end_date = $6::date,
+               promotion_title = $7,
                updated_at = NOW()
            WHERE room_name = $1 AND ${BASE_ROW_FILTER}`,
           [
@@ -790,6 +803,7 @@ export async function handleAdminRoomRate(res, pool, body) {
             promoEnd,
             promoStayStart,
             promoStayEnd,
+            promoTitle,
           ],
         );
       } else {
@@ -843,7 +857,8 @@ export async function handleAdminRoomRate(res, pool, body) {
     var sel = await pool.query(
       `SELECT room_name, weekday_base_rate, weekend_base_rate, is_enabled,
               promotion_start_date, promotion_end_date,
-              promotion_stay_start_date, promotion_stay_end_date
+              promotion_stay_start_date, promotion_stay_end_date,
+              promotion_title
        FROM ${TABLE_NAME}
        WHERE ${BASE_ROW_FILTER}
        ORDER BY room_name ASC`,

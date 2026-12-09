@@ -14675,11 +14675,23 @@ main.content-section.confirm-page.admin-page {
   align-items: end;
   padding-top: var(--space-16);
 }
-.admin-room-policy-card__body .admin-room-policy-period {
+.admin-room-policy-card__body .admin-room-policy-period,
+.admin-room-policy-card__body .admin-promo-title-field {
   grid-column: 1 / -1;
   margin: 0;
   border: 0;
   padding: 0;
+}
+.admin-promo-title-field input.admin-room-status-input {
+  text-align: left;
+}
+.admin-promo-title-note {
+  display: block;
+  margin-top: var(--space-8);
+  color: var(--stone-400);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  line-height: 1.6;
 }
 .admin-room-policy-card__body .admin-room-policy-period legend {
   color: var(--stone-400);

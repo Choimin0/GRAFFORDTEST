@@ -25,6 +25,23 @@ export function normalizePromotionDate(value) {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : "";
 }
 
+var PROMOTION_TITLE_MAX = 80;
+
+/** 예약 페이지 뱃지에 표시할 프로모션 제목. 빈 문자열은 미설정. */
+export function normalizePromotionTitle(value) {
+  var s = String(value == null ? "" : value)
+    .replace(/[\u0000-\u001F\u007F]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (s.length > PROMOTION_TITLE_MAX) {
+    return {
+      ok: false,
+      error: "프로모션 제목은 80자 이내로 입력해 주세요.",
+    };
+  }
+  return { ok: true, title: s };
+}
+
 /** PostgreSQL DATE / ISO 문자열 / Date 객체 → YYYY-MM-DD */
 export function formatPromotionDateFromDb(value) {
   if (value == null || value === "") {

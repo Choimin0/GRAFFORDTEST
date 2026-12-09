@@ -9900,11 +9900,24 @@
                       return;
                     }
                   }
+                  var titleInput = tbody.querySelector(
+                    ".admin-promo-title-input[data-room-name='promotion']",
+                  );
+                  var titleVal = titleInput
+                    ? String(titleInput.value || "")
+                        .replace(/\s+/g, " ")
+                        .trim()
+                    : "";
+                  if (titleVal.length > 80) {
+                    showMessage("프로모션 제목은 80자 이내로 입력해 주세요.");
+                    return;
+                  }
                   promoDates = {
                     bookingStartDate: bookingStartVal,
                     bookingEndDate: bookingEndVal,
                     stayStartDate: stayStartVal,
                     stayEndDate: stayEndVal,
+                    title: titleVal,
                   };
                 }
                 openRateSaveConfirm(roomName, val, promoDates);
@@ -10113,6 +10126,8 @@
               promoDates && promoDates.stayEndDate
                 ? promoDates.stayEndDate
                 : "",
+            promotionTitle:
+              promoDates && promoDates.title ? promoDates.title : "",
           };
           setPolicyConfirmTitle("변경 사항을 저장하시겠습니까?");
           setPolicyConfirmSaveLabel("저장");
@@ -10269,6 +10284,7 @@
                     nextRate.promotionStayStartDate,
                     nextRate.promotionStayEndDate,
                     nextRate.weekendBaseRate,
+                    nextRate.promotionTitle,
                   )
                 : nextRoomStatus
                   ? saveRoomStatusManageRow(
@@ -10382,6 +10398,13 @@
               var promoPeriodHtml = "";
               if (row.roomName === "promotion") {
                 promoPeriodHtml =
+                  "<label class='admin-room-rate-field admin-promo-title-field'>" +
+                  "<span>프로모션 제목</span>" +
+                  "<input class='admin-room-status-input admin-promo-title-input' data-room-name='promotion' type='text' maxlength='80' placeholder='예: 겨울맞이 할인' value='" +
+                  escapeHtml(row.promotionTitle || "") +
+                  "' />" +
+                  "<span class='admin-promo-title-note'>예약 페이지 뱃지에 [예약 기간] 제목으로 표시됩니다.</span>" +
+                  "</label>" +
                   "<fieldset class='admin-room-block-fieldset admin-room-policy-period'>" +
                   "<legend>예약 기간</legend>" +
                   "<div class='admin-room-block-date-grid'>" +
@@ -10540,6 +10563,7 @@
               promotionEndDate: "",
               promotionStayStartDate: "",
               promotionStayEndDate: "",
+              promotionTitle: "",
             };
           });
         }
@@ -11100,6 +11124,7 @@
           promotionStayStartDate,
           promotionStayEndDate,
           weekendBaseRate,
+          promotionTitle,
         ) {
           var auth = getAuthPayload();
           var payload = {
@@ -11120,6 +11145,7 @@
             payload.promotionEndDate = promotionEndDate || "";
             payload.promotionStayStartDate = promotionStayStartDate || "";
             payload.promotionStayEndDate = promotionStayEndDate || "";
+            payload.promotionTitle = promotionTitle || "";
           }
           return adminPost("room-rate", payload)
             .then(function (r) {
